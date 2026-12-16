@@ -1,18 +1,26 @@
 <?php
 
 use App\Http\Controllers\Admin;
-use App\Http\Controllers\Client;
 use App\Http\Controllers\Admin\CategoryController;
-// use App\Http\Controllers\Admin\ProductController;
 use App\Http\Controllers\Admin\UserController;
-
+use App\Http\Controllers\Auth\AuthController;
+use App\Http\Controllers\Client;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return view('welcome');
-});
+// Public catalogue (also the home page)
+Route::get('/', [Client\ProductController::class, 'index'])->name('home');
 
-Route::prefix('admin')->name('admin.')->group(function () {
+// Authentication
+Route::middleware('guest')->group(function () {
+    Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
+    Route::post('/login', [AuthController::class, 'login']);
+    Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
+    Route::post('/register', [AuthController::class, 'register']);
+});
+Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
+
+// Back-office: admins only
+Route::prefix('admin')->name('admin.')->middleware(['auth', 'admin'])->group(function () {
     Route::prefix('products')->name('products.')->group(function () {
         Route::get('/', [Admin\ProductController::class, 'index'])->name('index');
         Route::get('/create', [Admin\ProductController::class, 'create'])->name('create');
@@ -39,11 +47,34 @@ Route::prefix('admin')->name('admin.')->group(function () {
         Route::put('/{user}', [UserController::class, 'update'])->name('update');
         Route::delete('/{user}', [UserController::class, 'destroy'])->name('delete');
     });
+
+    Route::prefix('orders')->name('orders.')->group(function () {
+        Route::get('/', [Admin\OrderController::class, 'index'])->name('index');
+        Route::get('/{order}', [Admin\OrderController::class, 'show'])->name('show');
+        Route::patch('/{order}', [Admin\OrderController::class, 'update'])->name('update');
+    });
 });
 
+// Client storefront
 Route::prefix('client')->name('client.')->group(function () {
     Route::prefix('products')->name('products.')->group(function () {
         Route::get('/', [Client\ProductController::class, 'index'])->name('index');
         Route::get('/{product}', [Client\ProductController::class, 'show'])->name('show');
+    });
+
+    // Session cart: guests can fill it, checkout asks them to log in.
+    Route::prefix('cart')->name('cart.')->group(function () {
+        Route::get('/', [Client\CartController::class, 'index'])->name('index');
+        Route::post('/{product}', [Client\CartController::class, 'store'])->name('store');
+        Route::patch('/{product}', [Client\CartController::class, 'update'])->name('update');
+        Route::delete('/{product}', [Client\CartController::class, 'destroy'])->name('destroy');
+    });
+
+    Route::middleware('auth')->prefix('orders')->name('orders.')->group(function () {
+        Route::get('/', [Client\OrderController::class, 'index'])->name('index');
+        Route::get('/checkout', [Client\OrderController::class, 'checkout'])->name('checkout');
+        Route::post('/', [Client\OrderController::class, 'store'])->name('store');
+        Route::get('/{order}', [Client\OrderController::class, 'show'])->name('show');
+        Route::delete('/{order}', [Client\OrderController::class, 'destroy'])->name('destroy');
     });
 });

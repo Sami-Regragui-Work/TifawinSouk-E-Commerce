@@ -111,6 +111,10 @@ class UserController extends Controller
      */
     public function destroy(User $user)
     {
+        if ($user->is(request()->user())) {
+            return back()->withErrors(['user' => 'You cannot delete your own account.']);
+        }
+
         $user->delete();
         return redirect()->route('admin.users.index')->with('success', 'User deleted successfully');
     }

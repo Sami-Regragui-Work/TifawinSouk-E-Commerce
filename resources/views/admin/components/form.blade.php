@@ -1,7 +1,7 @@
 <div>
     @foreach ($fields as $field)
         @php
-            $name = $field['name']; $label = $field['label'] ?? ucfirst(str_replace('_', ' ', $field['name'])); $required = $field['required'] ?? false; $type = $field['type'] ?? 'text'; $val = old($name, $model->{$name} ?? '');
+            $name = $field['name']; $label = $field['label'] ?? ucfirst(str_replace('_', ' ', $field['name'])); $required = $field['required'] ?? false; $type = $field['type'] ?? 'text'; $val = $type === 'password' ? '' : old($name, $model->{$name} ?? '');
         @endphp
         <div>
             <label for="{{ $name }}">

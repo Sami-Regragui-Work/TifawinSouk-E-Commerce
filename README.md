@@ -1,576 +1,170 @@
-# TifawinSouk - E-Commerce Back-Office Application
+# 🛒 TifawinSouk — E-Commerce
 
-[![Laravel](https://img.shields.io/badge/Laravel-10.x-red.svg)](https://laravel.com)
-[![PHP](https://img.shields.io/badge/PHP-8.1+-blue.svg)](https://php.net)
-[![MySQL](https://img.shields.io/badge/MySQL-8.0+-orange.svg)](https://mysql.com)
-[![License](https://img.shields.io/badge/License-Educational-green.svg)](LICENSE)
+A Laravel MVC e-commerce application for a Moroccan SME: a public catalogue with search and filters, a session cart, cash-on-delivery checkout with order tracking, and an admin back-office for products, categories, users and orders.
 
-> A monolithic web application for managing categories and products, built with Laravel MVC architecture for educational purposes.
-
-**Project by:** Sami Regragui  
-**Purpose:** Educational Project - Laravel MVC Development
+> **Honest scope:** payment is cash on delivery only — there is **no online payment gateway, no password-reset email flow, no product image upload** (products take an optional image URL) **and no REST API**. See [Known gaps](#known-gaps).
 
 ---
 
-## Table of Contents
+## 📋 Table of Contents
 
-1. [About the Project](#about-the-project)
-2. [Project Context](#project-context)
-3. [Key Features](#key-features)
-4. [Technologies Used](#technologies-used)
-5. [Architecture](#architecture)
-6. [User Stories](#user-stories)
-7. [Installation Guide](#installation-guide)
-8. [Database Schema](#database-schema)
-9. [Project Structure](#project-structure)
-10. [Performance Optimization](#performance-optimization)
-11. [Testing](#testing)
-<!-- 12. [Jira Planning](#jira-planning) -->
-12. [Bonus Features](#bonus-features)
-13. [Performance Criteria](#performance-criteria)
-14. [Contributing](#contributing)
-15. [License](#license)
-16. [Contact](#contact)
+- [Overview](#overview)
+- [Key Features](#key-features)
+- [Technologies Used](#technologies-used)
+- [Project Structure](#project-structure)
+- [Getting Started](#getting-started)
+- [Routes](#routes)
+- [Testing](#testing)
+- [Known gaps](#known-gaps)
+- [Author](#author)
+- [License](#license)
 
 ---
 
-<h2 id="about-the-project">📋 About the Project</h2>
+## <div id="overview">🎯 Overview</div>
 
-TifawinSouk is a monolithic web application designed for a Moroccan SME specializing in local commerce. The application provides a comprehensive back-office for administrators to manage their product catalog and a minimal public interface for customers to browse categories and view products.
+TifawinSouk ("tifawin" = light, "souk" = market) is the first iteration of a souk/marketplace project, built as a monolithic Laravel application. Two roles share one codebase: **clients** browse the catalogue, fill a cart and place orders; **admins** manage the catalogue, the user accounts and the order lifecycle from a back-office. Order items snapshot the product name and price at purchase time, so an order stays correct even if the product is later renamed, repriced or deleted.
 
-### Objectives
+Design diagrams (ERD, class diagram, use-case diagram) are kept in `diagrammes/`.
 
-- **For Administrative Staff:** Easily manage categories and products (CRUD operations)
-- **For Customers:** Navigate by category, browse product lists, and view detailed product information
-- **Educational Goal:** Master Laravel MVC architecture and best practices
+## <div id="key-features">🛠 Key Features</div>
 
----
+**1. Public catalogue**
 
-<h2 id="project-context">🎯 Project Context</h2>
+- `/` and `/client/products` list the catalogue with search (name, reference, description), category filter, min/max price, in-stock-only toggle, sorting (newest, price, name) and pagination that keeps the active filters.
+- `/client/products/{product}` shows the product detail: category, reference, description, price in DH, live stock state and a quantity picker.
+- Guests can browse and fill a cart; placing an order asks them to log in or register.
 
-As part of the digitalization initiative, TifawinSouk requires a web application that allows:
+**2. Cart & checkout (client)**
 
-- **Back-office management:** Complete control over categories and products
-- **Public interface:** Simple and intuitive navigation for end customers
-- **Secure access:** Authentication system for administrative operations
-- **Performance:** Fast loading times and optimized database queries
+- Session cart (no account needed to fill it): add, update quantity (0 removes the line) and remove, always validated against current stock.
+- Checkout (`/client/orders/checkout`) collects name, phone and delivery address. Placing the order runs in one transaction: stock is re-checked under row locks, `price_at_purchase` is snapshotted per item, stock is decremented and the cart is emptied. An empty cart or insufficient stock creates no order.
+- My Orders list and order detail with status; a still-pending order can be cancelled by its owner, which restores stock exactly once. Other users' orders return `403`.
 
----
+**3. Authentication & roles**
 
-<h2 id="key-features">✨ Key Features</h2>
+- Register (name, email, confirmed password — self-registration always creates a **client**), login with optional "remember me", logout. Passwords are hashed server-side; the admin user form never renders a password back.
+- The whole `/admin` area is behind `auth` + an `admin` middleware: guests are redirected to login, clients get `403`.
 
-### Back-Office Features
+**4. Administration**
 
-#### Category Management
-- ✅ Create new categories
-- ✅ Update existing categories
-- ✅ Delete categories
-- ✅ View all categories
-- **Fields:** id, name, slug, description
+- Products, categories and users: full CRUD with server-side validation (unique slug/reference/email, price and stock `>= 0`, confirmed passwords), paginated tables and success/error notifications. An admin cannot delete their own account.
+- Orders: list with status filter, detail with client contact and delivery info, and status updates through `pending → confirmed → shipped → delivered`, or `cancelled` (restores stock). Cancelled and delivered orders are final.
+- Categories and products use **soft deletes**.
+- Seeders and factories populate roles, demo accounts and a small demo catalogue so the shop is not empty on first run; seeders are idempotent (`updateOrCreate`/`firstOrCreate`) and can be re-run safely.
 
-#### Product Management
-- ✅ Create new products
-- ✅ Update existing products
-- ✅ Delete products
-- ✅ View all products
-- ✅ Upload product images
-- **Fields:** id, name, reference, short_description, price, stock, category_id, image
+## <div id="technologies-used">💻 Technologies Used</div>
 
-### Public Interface Features
+- PHP 8.2+ (the locked dependencies currently resolve to packages requiring PHP 8.4), Laravel 12
+- Blade templates + Tailwind CSS 4, built with Vite (pages also render without a frontend build)
+- MySQL by default (`.env.example`); SQLite works for local development and is used by the test suite
+- Pest 4 for tests
 
-- 📂 List all categories
-- 📦 View products by category (with pagination)
-- 🔍 Detailed product view
-- 🔐 Secure authentication for back-office access
-
-### Security & Validation
-
-- 🔒 Secure authentication system
-- ✔️ Server-side validation
-- 📝 Required field validation
-- 💰 Price format validation
-- 📊 Stock validation (>= 0)
-- 🖼️ Image upload handling via Laravel Storage
-
-### User Experience
-
-- ✅ Success notifications
-- ❌ Error notifications
-- 📝 Activity logs
-
----
-
-<h2 id="technologies-used">🛠️ Technologies Used</h2>
-
-### Backend
-- **Framework:** Laravel (stable version)
-- **Template Engine:** Blade
-- **Database:** MySQL / MariaDB
-- **Authentication:** Laravel Breeze / UI
-- **ORM:** Eloquent
-
-### Frontend
-- **HTML5**
-- **CSS3**
-- **JavaScript** (Vanilla - no SPA required)
-- **Bootstrap** (optional for styling)
-
-### Development Tools
-- **PHP:** 8.1+
-- **Composer**
-- **Node.js & NPM**
-- **Git**
-
----
-
-<h2 id="architecture">🏗️ Architecture</h2>
-
-This application follows the **MVC (Model-View-Controller)** architecture pattern provided by Laravel:
+## <div id="project-structure">📁 Project Structure</div>
 
 ```
-┌─────────────────────────────────────────┐
-│           Client Browser                │
-└──────────────┬──────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│            Routes (Web)                 │
-│  ├─ Public Routes                       │
-│  └─ Protected Routes (Middleware)       │
-└──────────────┬──────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│          Controllers                    │
-│  ├─ CategoryController                  │
-│  └─ ProductController                   │
-└──────────────┬──────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│            Models                       │
-│  ├─ Category (Eloquent)                 │
-│  └─ Product (Eloquent)                  │
-└──────────────┬──────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│           Database (MySQL)              │
-│  ├─ categories                          │
-│  └─ products                            │
-└─────────────────────────────────────────┘
-               │
-               ▼
-┌─────────────────────────────────────────┐
-│            Views (Blade)                │
-│  ├─ Back-office Templates               │
-│  └─ Public Templates                    │
-└─────────────────────────────────────────┘
-```
-
----
-
-<h2 id="user-stories">📖 User Stories</h2>
-
-### Administrator Stories
-
-1. **As an administrator**, I can log in to access the back-office.
-2. **As an administrator**, I can create a new category with a name and description.
-3. **As an administrator**, I can create a new product by assigning it to a category and entering price, stock, and description.
-4. **As an administrator**, I can edit or delete a category or product.
-5. **As an administrator**, I can upload product images.
-
-### Public User Stories
-
-6. **As a public user**, I can view the list of categories.
-7. **As a public user**, I can navigate to a category and see the products associated with it.
-8. **As a public user**, I can view the detailed information of a product.
-
----
-
-<h2 id="installation-guide">🚀 Installation Guide</h2>
-
-### Prerequisites
-
-- PHP >= 8.1
-- Composer
-- MySQL / MariaDB
-- Node.js & NPM
-- Git
-
-### Step-by-Step Installation
-
-```bash
-# 1. Clone the repository
-git clone https://github.com/samiregragui/tifawinsouk.git
-cd tifawinsouk
-
-# 2. Install PHP dependencies
-composer install
-
-# 3. Install Node dependencies
-npm install
-
-# 4. Create environment file
-cp .env.example .env
-
-# 5. Generate application key
-php artisan key:generate
-
-# 6. Configure database in .env file
-DB_CONNECTION=mysql
-DB_HOST=127.0.0.1
-DB_PORT=3306
-DB_DATABASE=tifawinsouk
-DB_USERNAME=your_username
-DB_PASSWORD=your_password
-
-# 7. Run migrations
-php artisan migrate
-
-# 8. Seed the database (optional)
-php artisan db:seed
-
-# 9. Create storage link
-php artisan storage:link
-
-# 10. Build frontend assets
-npm run dev
-
-# 11. Start the development server
-php artisan serve
-```
-
-The application will be available at `http://localhost:8000`
-
-### Default Admin Credentials
-
-After seeding, you can log in with:
-- **Email:** admin@tifawinsouk.ma
-- **Password:** password
-
----
-
-<h2 id="database-schema">💾 Database Schema</h2>
-
-### Categories Table
-
-| Field       | Type         | Constraints                    |
-|-------------|--------------|--------------------------------|
-| id          | BIGINT       | PRIMARY KEY, AUTO_INCREMENT    |
-| name        | VARCHAR(255) | NOT NULL                       |
-| slug        | VARCHAR(255) | UNIQUE, NOT NULL               |
-| description | TEXT         | NULLABLE                       |
-| created_at  | TIMESTAMP    | NULLABLE                       |
-| updated_at  | TIMESTAMP    | NULLABLE                       |
-| deleted_at  | TIMESTAMP    | NULLABLE (Soft Delete)         |
-
-### Products Table
-
-| Field             | Type          | Constraints                              |
-|-------------------|---------------|------------------------------------------|
-| id                | BIGINT        | PRIMARY KEY, AUTO_INCREMENT              |
-| name              | VARCHAR(255)  | NOT NULL                                 |
-| reference         | VARCHAR(100)  | UNIQUE, NOT NULL                         |
-| short_description | TEXT          | NULLABLE                                 |
-| price             | DECIMAL(10,2) | NOT NULL, >= 0                           |
-| stock             | INTEGER       | NOT NULL, DEFAULT 0, >= 0                |
-| category_id       | BIGINT        | FOREIGN KEY → categories.id, ON DELETE CASCADE |
-| image             | VARCHAR(255)  | NULLABLE                                 |
-| created_at        | TIMESTAMP     | NULLABLE                                 |
-| updated_at        | TIMESTAMP     | NULLABLE                                 |
-| deleted_at        | TIMESTAMP     | NULLABLE (Soft Delete)                   |
-
-### Relationships
-
-- **Category** has many **Products** (One-to-Many)
-- **Product** belongs to **Category** (Many-to-One)
-
----
-
-<h2 id="project-structure">📁 Project Structure</h2>
-
-```
-tifawinsouk/
+📦 TifawinSouk-E-Commerce
 ├── app/
 │   ├── Http/
 │   │   ├── Controllers/
-│   │   │   ├── CategoryController.php
-│   │   │   ├── ProductController.php
-│   │   │   └── DashboardController.php
-│   │   ├── Middleware/
-│   │   │   └── AdminMiddleware.php
-│   │   └── Requests/
-│   │       ├── StoreCategoryRequest.php
-│   │       ├── UpdateCategoryRequest.php
-│   │       ├── StoreProductRequest.php
-│   │       └── UpdateProductRequest.php
-│   ├── Models/
-│   │   ├── Category.php
-│   │   ├── Product.php
-│   │   └── User.php
-│   └── Providers/
+│   │   │   ├── Admin/          # Product, Category, User, Order CRUD/status
+│   │   │   ├── Auth/           # Login, register, logout
+│   │   │   └── Client/         # Catalogue, session cart, checkout/orders
+│   │   └── Middleware/         # AdminMiddleware (role guard)
+│   └── Models/                 # Role, User, Category, Product, Order, OrderItem
 ├── database/
-│   ├── factories/
-│   │   ├── CategoryFactory.php
-│   │   └── ProductFactory.php
-│   ├── migrations/
-│   │   ├── xxxx_create_categories_table.php
-│   │   ├── xxxx_create_products_table.php
-│   │   └── xxxx_create_users_table.php
-│   └── seeders/
-│       ├── CategorySeeder.php
-│       ├── ProductSeeder.php
-│       └── UserSeeder.php
-├── resources/
-│   ├── views/
-│   │   ├── admin/
-│   │   │   ├── categories/
-│   │   │   │   ├── index.blade.php
-│   │   │   │   ├── create.blade.php
-│   │   │   │   ├── edit.blade.php
-│   │   │   │   └── show.blade.php
-│   │   │   ├── products/
-│   │   │   │   ├── index.blade.php
-│   │   │   │   ├── create.blade.php
-│   │   │   │   ├── edit.blade.php
-│   │   │   │   └── show.blade.php
-│   │   │   └── dashboard.blade.php
-│   │   ├── public/
-│   │   │   ├── categories/
-│   │   │   │   └── index.blade.php
-│   │   │   ├── products/
-│   │   │   │   ├── index.blade.php
-│   │   │   │   └── show.blade.php
-│   │   │   └── home.blade.php
-│   │   └── layouts/
-│   │       ├── app.blade.php
-│   │       ├── admin.blade.php
-│   │       └── public.blade.php
-│   └── css/
-│   └── js/
-├── routes/
-│   ├── web.php
-│   └── api.php
-├── storage/
-│   └── app/
-│       └── public/
-│           └── products/
-├── tests/
-│   ├── Feature/
-│   └── Unit/
-├── .env.example
-├── composer.json
-├── package.json
-└── README.md
+│   ├── factories/              # Role, User, Category, Product, Order
+│   ├── migrations/             # roles, users, categories, products, orders, order_items
+│   └── seeders/                # Roles, categories, demo users, demo products
+├── diagrammes/                 # ERD, class and use-case diagrams (PNG)
+├── resources/views/
+│   ├── admin/                  # Back-office layout, sidebar, CRUD + order pages
+│   ├── auth/                   # Login / register
+│   └── client/                 # Catalogue, product detail, cart, checkout, orders
+├── routes/web.php
+└── tests/Feature/              # Storefront, cart, checkout, auth, admin tests
 ```
 
----
+**Data model:** a `role` groups `users`; a `category` groups `products`; a user has many `orders`, each with many `order_items` (product, quantity, snapshotted name and `price_at_purchase`). Deleting a category soft-deletes it; its products stay in the catalogue without a visible category until it is restored.
 
-<h2 id="performance-optimization">⚡ Performance Optimization</h2>
+## <div id="getting-started">📥 Getting Started</div>
 
-### 1. Eloquent Query Optimization
-
-```php
-// Use eager loading to avoid N+1 problems
-$products = Product::with('category')->paginate(15);
-
-// Select only necessary columns
-$categories = Category::select('id', 'name', 'slug')->get();
-```
-
-### 2. Caching Strategy
-
-```php
-// Cache frequently accessed data
-$categories = Cache::remember('categories', 3600, function () {
-    return Category::all();
-});
-```
-
-### 3. Database Indexing
-
-- Index on `categories.slug`
-- Index on `products.reference`
-- Index on `products.category_id`
-- Composite index on frequently filtered columns
-
-### 4. View Optimization
-
-- Use Blade component caching
-- Minimize database queries in views
-- Implement pagination for large datasets
-- Lazy load images
-
-### 5. Asset Optimization
+**Requirements:** PHP 8.2+ (8.4 for the currently locked dependencies), Composer, MySQL/MariaDB (or SQLite), Node.js + npm for the optional frontend build.
 
 ```bash
-# Production build
-npm run build
+# 1. Clone and install
+git clone https://github.com/Sami-Regragui-Work/TifawinSouk-E-Commerce.git
+cd TifawinSouk-E-Commerce
+composer install
+
+# 2. Environment
+cp .env.example .env
+php artisan key:generate
+# Edit .env: DB_CONNECTION / DB_HOST / DB_DATABASE / DB_USERNAME / DB_PASSWORD
+# (for a zero-setup SQLite run instead: DB_CONNECTION=sqlite, then
+#  touch database/database.sqlite and drop the other DB_* lines)
+
+# 3. Database (migrations + demo data)
+php artisan migrate --seed
+
+# 4. Frontend assets (optional - pages render without them)
+npm install
+npm run build        # or: npm run dev
+
+# 5. Run
+php artisan serve    # http://localhost:8000
 ```
 
----
+**Demo accounts** (local development only — change these passwords before any real deployment):
 
-<h2 id="testing">🧪 Testing</h2>
+| Role   | Email                  | Password   |
+|--------|------------------------|------------|
+| Admin  | `admin@tifawinsouk.ma` | `password` |
+| Client | `client@tifawinsouk.ma`| `password` |
 
-### Running Tests
+The admin lands on the back-office (`/admin/products`); the client lands on the catalogue.
+
+## <div id="routes">🧭 Routes</div>
+
+| Method | Path | Who | Purpose |
+|--------|------|-----|---------|
+| GET | `/`, `/client/products` | public | Catalogue: search, filters, sort, pagination |
+| GET | `/client/products/{product}` | public | Product detail |
+| GET/POST/PATCH/DELETE | `/client/cart…` | public | Session cart (stock-validated) |
+| GET/POST | `/login`, `/register` | guest | Authentication |
+| POST | `/logout` | auth | Logout |
+| GET | `/client/orders/checkout` | auth | Checkout form |
+| GET/POST | `/client/orders` | auth | My orders / place order |
+| GET/DELETE | `/client/orders/{order}` | owner | Order detail / cancel (pending only) |
+| GET/POST/PUT/DELETE | `/admin/products`, `/admin/categories`, `/admin/users` | admin | Back-office CRUD |
+| GET/PATCH | `/admin/orders`, `/admin/orders/{order}` | admin | Orders list/detail, status update |
+
+## <div id="testing">🧪 Testing</div>
 
 ```bash
-# Run all tests
-php artisan test
-
-# Run specific test suite
-php artisan test --testsuite=Feature
-
-# Run with coverage
-php artisan test --coverage
+php artisan test     # or: vendor/bin/pest
 ```
 
-### Test Categories
+The suite (10 tests, 76 assertions, in-memory SQLite, no Vite build needed) covers catalogue search/filters/detail, guest cart stock limits, checkout (login required, price snapshot, stock decrement, empty-cart and oversell guards), owner-only orders, cancellation restoring stock exactly once, admin-only back-office, client-role registration, admin order statuses, and product creation without an image.
 
-- **Unit Tests:** Model relationships, business logic
-- **Feature Tests:** HTTP requests, CRUD operations
-- **Browser Tests:** End-to-end user workflows (optional)
+## <div id="known-gaps">⚠️ Known gaps</div>
 
----
+- No online payment; checkout is cash on delivery.
+- No password-reset or email-verification flow (accounts are created and used directly).
+- Product images are an optional external URL, not an upload.
+- The cart lives in the session, so it is per-browser and disappears when the session ends; it is not shared across devices.
+- No REST API, no email notifications on order placement, no product reviews/ratings.
+- Soft-deleted categories/products keep their unique slug/reference, so re-creating the same slug/reference fails validation until the row is restored or force-deleted in the database.
 
-<!-- <h2 id="jira-planning">📊 Jira Planning</h2>
+## <div id="author">👤 Author</div>
 
-### Epic Structure
+Sami Regragui — [Sami-Regragui-Work](https://github.com/Sami-Regragui-Work) · YouCode (UM6P)
 
-**Epic 1: Project Setup & Configuration**
-- Story: Initialize Laravel project
-- Story: Configure database and environment
-- Story: Set up authentication system
-- Story: Create base layouts and components
+## <div id="license">📄 License</div>
 
-**Epic 2: Category Management**
-- Story: Create Category model and migration
-- Story: Implement Category CRUD operations
-- Story: Create Category views (index, create, edit)
-- Story: Add validation for Category forms
-- Story: Implement Category seeder and factory
-
-**Epic 3: Product Management**
-- Story: Create Product model and migration
-- Story: Implement Product CRUD operations
-- Story: Create Product views (index, create, edit, show)
-- Story: Add validation for Product forms
-- Story: Implement image upload functionality
-- Story: Implement Product seeder and factory
-
-**Epic 4: Public Interface**
-- Story: Create public category listing page
-- Story: Create public product listing page with pagination
-- Story: Create product detail page
-- Story: Implement navigation and routing
-
-**Epic 5: Performance Optimization**
-- Story: Implement query optimization
-- Story: Add caching layer
-- Story: Implement soft deletes
-- Story: Add database indexes
-- Story: Optimize views and assets
-
-**Epic 6: Testing & Quality Assurance**
-- Story: Write unit tests for models
-- Story: Write feature tests for controllers
-- Story: Perform performance testing
-- Story: Code review and refactoring
-
-### Sprint Breakdown (2-week sprints)
-
-**Sprint 1:** Project Setup + Authentication + Category Management  
-**Sprint 2:** Product Management + Image Upload  
-**Sprint 3:** Public Interface + Navigation  
-**Sprint 4:** Optimization + Testing + Documentation  
-
-### Task Estimation (Story Points)
-
-- Small tasks (1-2 points): Simple CRUD view, basic validation
-- Medium tasks (3-5 points): Controller logic, complex validation, relationships
-- Large tasks (8-13 points): Complete feature with tests, image upload system -->
+Educational project. Laravel itself is MIT-licensed (see `composer.json`).
 
 ---
 
-<h2 id="bonus-features">🎁 Bonus Features</h2>
-
-### Implemented
-
-- ✅ **Soft Deletes:** Restore deleted products and categories
-- ✅ **Seeders & Factories:** Populate database for development
-- ✅ **Search Functionality:** Simple product search by name
-- ✅ **Category Filters:** Filter products by category
-
-### Future Enhancements
-
-- 🔄 Advanced search with multiple filters
-- 🔄 Product variants (size, color)
-- 🔄 Inventory tracking
-- 🔄 Export data to CSV/Excel
-- 🔄 Multi-language support
-- 🔄 Product reviews and ratings
-
----
-
-<h2 id="performance-criteria">📈 Performance Criteria</h2>
-
-This project adheres to the following Laravel best practices:
-
-1. ✅ **CRUD Best Practices:** RESTful routing, resource controllers
-2. ✅ **Form Validation:** Server-side validation with custom requests
-3. ✅ **Middleware Validation:** Route protection and authorization
-4. ✅ **Seeders & Factories:** Data population for testing
-5. ✅ **Eloquent Optimization:** Eager loading, query scopes
-6. ✅ **Eloquent Relationships:** Proper one-to-many relationships
-7. ✅ **Soft Deletes:** Non-destructive data removal
-8. ✅ **Query Caching:** Cache frequently accessed data
-9. ✅ **Performance Testing:** Load testing and optimization
-10. ✅ **View Optimization:** Blade component reusability
-
----
-
-<h2 id="contributing">🤝 Contributing</h2>
-
-This is an educational project. However, feedback and suggestions are welcome!
-
-### How to Contribute
-
-1. Fork the repository
-2. Create a feature branch (`git checkout -b feature/AmazingFeature`)
-3. Commit your changes (`git commit -m 'Add some AmazingFeature'`)
-4. Push to the branch (`git push origin feature/AmazingFeature`)
-5. Open a Pull Request
-
----
-
-<h2 id="license">📄 License</h2>
-
-This project is created for **educational purposes only**. It is part of a Laravel development learning program.
-
-**Author:** Sami Regragui  
-**Institution:** YouCode - UM6P | OCP 
-**Year:** 2026
-
----
-
-<h2 id="contact">📧 Contact</h2>
-
-**Sami Regragui**
-
-- Email: sami.regragui.work@protonmail.com
-- GitHub: [@samiregragui](https://github.com/sami-regragui-work)
-- LinkedIn: [Sami Regragui](https://linkedin.com/in/samiregragui)
-
----
-
-## Acknowledgments
-
-- Laravel Documentation
-- Laravel Community
-- TifawinSouk for the project opportunity
-- Educational instructors and mentors
-
----
-
-**Made with ❤️ by Sami Regragui for educational purposes**
+**Tech stack:** PHP | Laravel 12 (MVC) | Blade | Tailwind CSS 4 | MySQL/SQLite | Pest
+**Goal:** a working souk storefront — catalogue, cart, checkout and admin — with honest, tested scope.

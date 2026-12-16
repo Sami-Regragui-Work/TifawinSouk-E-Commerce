@@ -26,7 +26,7 @@
                         </td>
                     </tr>
                 @empty
-                    <td colspan="{{ count($columns) + 1}}">No {{ ucfirst(str_replace('_', ' ', $table))}} found.</td>
+                    <tr><td colspan="{{ count($columns) + 1}}">No {{ ucfirst(str_replace('_', ' ', $table))}} found.</td></tr>
                 @endforelse
             </tbody>
         </table>

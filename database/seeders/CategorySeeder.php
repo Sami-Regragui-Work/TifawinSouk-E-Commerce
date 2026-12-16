@@ -3,23 +3,18 @@
 namespace Database\Seeders;
 
 use App\Models\Category;
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
 class CategorySeeder extends Seeder
 {
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        Category::create([
-            'name' => 'Electronics',
-            'slug' => 'electronics'
-        ]);
-        Category::create([
-            'name' => 'Clothing',
-            'slug' => 'clothing'
-        ]);
+        foreach ([
+            ['name' => 'Electronics', 'slug' => 'electronics', 'description' => 'Phones, audio and accessories.'],
+            ['name' => 'Clothing', 'slug' => 'clothing', 'description' => 'Everyday clothing and shoes.'],
+            ['name' => 'Local Products', 'slug' => 'local-products', 'description' => 'Moroccan local products: oils, honey and crafts.'],
+        ] as $category) {
+            Category::updateOrCreate(['slug' => $category['slug']], $category);
+        }
     }
 }
